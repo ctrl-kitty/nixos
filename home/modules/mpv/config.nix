@@ -4,7 +4,7 @@
     config = {
       # General
       border = "no";
-      speed = 2.0;
+      autofit = "100%x100%";
       save-position-on-quit = true;
       keep-open = "always";
 
@@ -12,6 +12,9 @@
       hwdec = "fast";
       vo = "gpu";
       gpu-context = "wayland";
+      # Let the compositor size the window while mpv preserves the video's aspect ratio.
+      keepaspect-window = false;
+      wayland-configure-bounds = "yes";
       profile = "fast";
       vd-lavc-dr = "yes";
       hwdec-codecs = "all";

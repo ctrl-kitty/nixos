@@ -4,6 +4,7 @@
     ./hardware-configuration.nix
     ./graphics.nix
     ./services.nix
+    ./vesktop-proxy.nix
   ];
 
   nixpkgs.overlays = lib.mkAfter [
