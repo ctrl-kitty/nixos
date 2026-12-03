@@ -118,5 +118,6 @@
     chromium
     python314
     rainfrog
+	unstable.openconnect
   ];
 }

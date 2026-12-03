@@ -52,6 +52,12 @@ window-rule {
 }
 
 window-rule {
+    match app-id="^mpv$"
+    default-column-width {}
+    default-window-height { proportion 1.0; }
+}
+
+window-rule {
     match app-id="steam" title=r#"^notificationtoasts_\d+_desktop$"#
     default-floating-position x=0 y=0 relative-to="bottom-right"
     open-focused false

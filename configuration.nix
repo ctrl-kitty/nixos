@@ -16,9 +16,9 @@
   systemd.services.NetworkManager-wait-online.enable = false;
   networking.networkmanager = {
     enable = true;
-	plugins = with pkgs; [
-      networkmanager-openconnect
-    ];
+#	plugins = with pkgs; [
+#      networkmanager-openconnect
+#    ];
 
   };
   networking.proxy.httpsProxy = "http://127.0.0.1:2080";
