@@ -7,7 +7,7 @@
 	discord.silenceNoModClientWarning = true;
     
 	# Do not install basic discord
-    #discord.enable = false;
+    discord.enable = false;
     # equibop.enable = true;
     # vencord.enable = false;
     # equicord.enable = true;

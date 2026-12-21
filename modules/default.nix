@@ -89,8 +89,8 @@
     steam-run
     uv
     godot
-    master.claude-code
-    unstable.codex
+#    master.claude-code
+    master.codex
     mpv
     tor-browser
     unstable.ayugram-desktop
@@ -118,6 +118,8 @@
     chromium
     python314
     rainfrog
-	unstable.openconnect
+	openssl
+	clash-verge-rev
+	wl-clipboard
   ];
 }
