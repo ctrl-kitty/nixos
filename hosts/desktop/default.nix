@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -22,6 +22,10 @@
   ];
 
   networking.hostName = lib.mkDefault "DeskNix";
+
+  environment.systemPackages = [
+    (pkgs.callPackage ../../pkgs/fingerprint-sandbox/agent.nix { })
+  ];
 
   fileSystems."/mnt/storage" = {
     device = "/dev/disk/by-uuid/92233d36-8d5a-40dc-8ae6-7dd927c73a4f";

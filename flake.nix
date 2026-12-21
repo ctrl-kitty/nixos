@@ -160,6 +160,8 @@
         (import nixpkgs ({ system = "x86_64-linux"; } // pkgsConfig)).proton-game;
       packages.x86_64-linux.logseq-og =
         (import nixpkgs ({ system = "x86_64-linux"; } // pkgsConfig)).logseq-og;
+      packages.x86_64-linux.fingerprint-sandbox =
+        (import nixpkgs { system = "x86_64-linux"; }).callPackage ./pkgs/fingerprint-sandbox { };
 
       nixosConfigurations = {
         laptop = mkHost "laptop" ./hosts/laptop;

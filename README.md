@@ -35,6 +35,89 @@ nix flake show
 sudo nixos-rebuild build --flake .#<host>
 ```
 
+## Run an agent in a project VM
+
+The DeskNix configuration installs `agent` as a system command. Start it
+from the project you want the agent to edit:
+
+```bash
+cd /path/to/project
+agent
+agent git status
+agent --offline
+```
+
+In a terminal, `agent` shows boot progress, then reports the workspace,
+network mode, and persistent storage before opening zsh. It uses the DeskNix
+Starship theme, aliases, completion, highlighting, autosuggestions, fzf bindings,
+and zoxide. A purple `VM` label and cyan directory identify the guest.
+Guest zsh history stays with the project. The guest uses `Europe/Berlin`.
+Pass a command and its
+arguments after `agent` to run it directly. The guest includes Bash, Git,
+curl, and BusyBox. Use the absolute `/nix/store/.../bin/...` path for an
+application built by Nix. The launcher includes its runtime closure in the
+boot image. With `--file -- ./script.sh` it copies a single executable file.
+Once the command is installed, the VM starts without KVM or sudo.
+
+The current host directory mounts read-write at `/workspace`, and the
+command starts there. Changes to this tree, including deletions, immediately
+affect the host project. The guest home and `/work/data` persist on an 8 GiB
+sparse disk under `${XDG_STATE_HOME:-$HOME/.local/state}/fingerprint-sandbox`.
+The launcher selects the disk by the absolute project path and permits one
+VM per project at a time. Other guest system files are recreated at boot.
+
+TCP and DNS use the HTTP proxy at `127.0.0.1:2080` on the host. A guest TUN
+routes TCP automatically, including applications that ignore proxy
+environment variables. The guest resolver sends DNS-over-HTTPS to Cloudflare
+through the same proxy. QEMU
+has a separate host network namespace, and its Unix-socket bridge accepts
+HTTP CONNECT only to public IPv4 addresses. The guest rejects outbound UDP
+before the TUN, so applications can fall back to TCP. The local DNS resolver
+still accepts UDP and sends DNS-over-HTTPS upstream. IPv6 and ICMP have no
+external route. If the proxy is unavailable at launch, the launcher exits.
+Use `agent --offline` to open the same project and state without internet.
+The network policy of the host proxy determines its own upstream egress.
+
+The guest boots a Linux kernel with a Nix-built initramfs. Project VMs have
+their own single-user Nix store and profile on the project disk. Install a
+package inside the guest shell, for example:
+
+```bash
+nix profile add github:NixOS/nixpkgs/nixos-26.05#hello
+hello
+```
+
+For graphical programs, `agent --gui` opens a guest terminal in a private VNC
+window. The desktop uses Openbox and Mesa llvmpipe for software OpenGL.
+The host viewer scales the fixed 1600×900 guest desktop to fit its window
+without sending host window dimensions back to the guest. Clipboard sharing
+is disabled, and the guest retains the same project mount and proxy policy.
+For example, after installing a browser into the guest profile, run it from
+the project directory with `agent --gui firefox`. Use `agent --gui --offline`
+to open the desktop with external networking disabled.
+
+The guest refreshes its Machine ID, hostname, SMBIOS identifiers, MAC, and
+the virtual disk's hardware serial and WWN at launch. Filesystem and
+partition UUIDs are stable for the persistent disk. Interactive output
+supports colors and cursor movement. Terminal-specific sequences are filtered,
+so some full-screen interfaces may render differently.
+
+### Disposable offline runs
+
+When running `fingerprint-sandbox` directly without `--agent`, the guest uses
+a fresh disk and runs without a shared directory, internet access, or
+interactive input.
+
+```bash
+cd ~/.dotfiles/nixos
+nix run 'path:.#fingerprint-sandbox' -- -- sh -c 'hostname; cat /etc/machine-id; ip link'
+nix run 'path:.#fingerprint-sandbox' -- --file -- ./example.sh first-argument
+```
+
+The disposable disk's filesystem and partition UUIDs change every run.
+Both modes run the application as an unprivileged guest user and return its
+exit status. An application can identify QEMU and measure timing.
+
 ## Login screen and Xwayland
 
 Both hosts use GDM with Niri as the default session. The login screen has a plain
