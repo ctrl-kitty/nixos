@@ -236,6 +236,39 @@ useful additions to consider separately are:
 These optional applications have not been added. File synchronization and
 Home Manager's `.hmbackup` files are not a substitute for backups of personal data.
 
+## Pi coding harness
+
+Home Manager installs `pi` from the pinned nixpkgs master on both hosts. Start
+`pi` in your project and use `/login` to connect a provider. Put global skills,
+extensions, prompt templates and themes in `~/.pi/agent/{skills,extensions,prompts,themes}`.
+Keep private local packages under `~/.pi/agent` and use paths relative to that
+directory in global settings. Copy external resources into the directory so they
+travel with the archive. Symlinks within the directory are supported. Pi can also
+manage packages through `pi install`, `pi list` and `pi remove`.
+
+The managed directory stays writable and private on each host. Its configuration,
+including provider and MCP credentials, is saved to `secrets/pi-agent.age`.
+Age encrypts the archive as a whole, including filenames and directory structure.
+Each device needs the same personal age identity at
+`~/.config/sops/age/keys.txt`. Transfer it privately and set file mode `0600`.
+Project-specific `.pi` folders belong to their projects. Session history,
+project trust, logs and downloaded package copies stay on the device.
+
+Pi checks the archive at startup and saves when the last Pi process exits.
+A Home Manager user timer checks for edits and pulled archives every two minutes
+while Pi is idle. After making changes, close Pi and run `pi-vault sync` if you
+want an immediate check. Commit and push `secrets/pi-agent.age`, then pull on the
+other device. The timer or next Pi launch restores the pulled archive, and
+`pi-vault sync` applies it immediately while Pi is closed.
+
+If both devices change the configuration before syncing, Git or `pi-vault sync`
+will surface the conflict. After resolving the binary Git conflict, use
+`pi-vault sync --use-local` to keep this device's configuration or
+`pi-vault sync --use-repo` to restore the checkout's archive. The other version
+is saved as an encrypted backup in `~/.local/state/pi-vault`. Check the timer
+with `systemctl --user status pi-vault.timer` and sync errors with
+`journalctl --user -u pi-vault.service`.
+
 ## Editable application configuration: guidance for agents
 
 Before adding or changing application configuration, check whether the application
