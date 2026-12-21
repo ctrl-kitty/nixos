@@ -332,8 +332,11 @@ manage packages through `pi install`, `pi list` and `pi remove`.
 The managed directory stays writable and private on each host. Its configuration,
 including provider and MCP credentials, is saved to `secrets/pi-agent.age`.
 Age encrypts the archive as a whole, including filenames and directory structure.
-Each device needs the same personal age identity at
-`~/.config/sops/age/keys.txt`. Transfer it privately and set file mode `0600`.
+Each device needs a user age identity at `~/.config/sops/age/keys.txt`
+with file mode `0600`. The archive is encrypted for both user keys listed
+in `home/modules/pi/recipients.txt`. To check a device, run
+`nix shell nixpkgs#age -c age-keygen -y ~/.config/sops/age/keys.txt` and compare
+the public key it prints with that list.
 Project-specific `.pi` folders belong to their projects. Session history,
 project trust, logs and downloaded package copies stay on the device.
 

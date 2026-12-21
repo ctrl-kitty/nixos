@@ -9,8 +9,7 @@ let
       export PI_VAULT_STATE=${lib.escapeShellArg "${config.xdg.stateHome}/pi-vault"}
       export PI_VAULT_REPO=${lib.escapeShellArg "${config.home.homeDirectory}/.dotfiles/nixos"}
       export PI_VAULT_IDENTITY=${lib.escapeShellArg "${config.xdg.configHome}/sops/age/keys.txt"}
-      # Personal age recipient from .sops.yaml.
-      export PI_VAULT_RECIPIENT=age13smcr3l5j834v9end7ujgcp5j8xudnrn3rhl2t33ea6hprcq7ggqlctf9w
+      export PI_VAULT_RECIPIENTS=${./recipients.txt}
       export PI_VAULT_PI=${lib.getExe pi}
       # The bundled CLI in the master package needs this to find its metadata and assets.
       export PI_PACKAGE_DIR=${pi}/lib/node_modules/pi-monorepo
