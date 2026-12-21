@@ -52,6 +52,11 @@ window-rule {
 }
 
 window-rule {
+    match app-id=r#"^local\.agent\.Viewer$"#
+    open-floating true
+}
+
+window-rule {
     match app-id="^mpv$"
     default-column-width {}
     default-window-height { proportion 1.0; }

@@ -1,6 +1,7 @@
 { pkgs, flakeHost, ... }:
 
 let
+  profile = import ./zsh-profile.nix { inherit (pkgs) lib zoxide; };
   # Claude Code pointed at the Kimi Code subscription endpoint.
   # The key is read from sops at runtime so it never lands in the nix store.
   kimiModel = "k3.1-pro";
@@ -44,22 +45,8 @@ in
     enableCompletion = true;
     autosuggestions.enable = true;
     syntaxHighlighting.enable = true;
-    setOptions = [
-      "HIST_IGNORE_ALL_DUPS"
-      "HIST_FIND_NO_DUPS"
-      "HIST_SAVE_NO_DUPS"
-      "SHARE_HISTORY"
-      "APPEND_HISTORY"
-      "INC_APPEND_HISTORY"
-      "AUTO_CD"
-      "CORRECT"
-    ];
-    shellAliases = {
-      ls = "eza --icons --group-directories-first";
-      ll = "eza -l --icons --group-directories-first";
-      la = "eza -la --icons --group-directories-first";
-      lt = "eza --tree --level=2 --icons";
-
+    inherit (profile) setOptions histSize histFile interactiveShellInit;
+    shellAliases = profile.shellAliases // {
       # System management (nh uses programs.nh.flake; -H picks the flake host)
       update = "nh os switch -H ${flakeHost}";
 	  secrets = "nix-shell -p sops --run 'sops ~/.dotfiles/nixos/secrets/hermes.yaml'";
@@ -73,27 +60,7 @@ in
       opencode = "steam-run opencode";
       kimi = "ANTHROPIC_API_KEY=$(cat /run/secrets/moonshot-api-key) claude --settings ${kimiSettings}";
       #     equibop = "export HTTPS_PROXY=http://127.0.0.1:2080 && equibop";
-      find = "fd";
-      du = "dust";
-      df = "duf";
     };
-
-    histSize = 50000;
-    histFile = "$HOME/.zsh_history";
-    interactiveShellInit = ''
-      	  bindkey -e
-            export KEYTIMEOUT=1
-      	  eval "$(${pkgs.zoxide}/bin/zoxide init zsh --cmd cd)"
-      	  # ctrl + left/right
-            bindkey "^[[1;5D" backward-word
-      	  bindkey "^[[1;5C" forward-word
-      	  # delete
-            bindkey "^[[3~"   delete-char
-      	  # ctrl + backspace
-            bindkey "^H"      backward-kill-word
-      	  # ctrl + delete
-            bindkey "^[[3;5~" delete-word
-    '';
   };
 
   programs.fzf = {
