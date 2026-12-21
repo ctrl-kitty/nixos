@@ -1,0 +1,3 @@
+# User recipients from .sops.yaml
+age1p8q3qpu487gzt8wx9z8azvyg5uqy86hmchekmmrp6ty9f4pm7stqr5vuqk
+age13smcr3l5j834v9end7ujgcp5j8xudnrn3rhl2t33ea6hprcq7ggqlctf9w

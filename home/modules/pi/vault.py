@@ -52,7 +52,7 @@ class Vault:
         self.archive = self.repo / "secrets/pi-agent.age"
         self.baseline = self.state / "baseline.json"
         self.identity = Path(os.environ["PI_VAULT_IDENTITY"])
-        self.recipient = os.environ["PI_VAULT_RECIPIENT"]
+        self.recipients = Path(os.environ["PI_VAULT_RECIPIENTS"])
         for directory in (self.agent.parent, self.agent, self.state):
             if directory.is_symlink():
                 raise ValueError(f"Expected a private directory at {directory}")
@@ -91,12 +91,25 @@ class Vault:
             raise ValueError("The repo archive changed during sync. Retry pi-vault sync.")
 
     def encrypt(self, snapshot):
-        if not self.identity.is_file():
-            raise ValueError(f"Install the matching personal age identity at {self.identity}")
-        return subprocess.check_output(
-            ["age", "--encrypt", "--recipient", self.recipient],
+        encrypted = subprocess.check_output(
+            ["age", "--encrypt", "--recipients-file", self.recipients],
             input=gzip.compress(snapshot, mtime=0),
         )
+        self.decrypt(encrypted)
+        return encrypted
+
+    def decrypt(self, encrypted):
+        if not self.identity.is_file():
+            raise ValueError(f"Install your user age identity at {self.identity}")
+        try:
+            return subprocess.check_output(
+                ["age", "--decrypt", "--identity", self.identity], input=encrypted,
+            )
+        except subprocess.CalledProcessError:
+            raise ValueError(
+                f"Age could not decrypt the Pi archive with {self.identity}. "
+                "Check that the archive was encrypted for your user age key."
+            ) from None
 
     def save(self, snapshot, original):
         # Validate links and file types before publishing a snapshot another device must unpack.
@@ -151,9 +164,7 @@ class Vault:
         else:
             if encrypted is None:
                 raise ValueError("There is no Pi repo archive to restore.")
-            incoming = gzip.decompress(subprocess.check_output(
-                ["age", "--decrypt", "--identity", self.identity], input=encrypted,
-            ))
+            incoming = gzip.decompress(self.decrypt(encrypted))
             if digest(incoming) != local_hash:
                 if choice != "repo" and not (empty and not base) and local_hash != base.get("local"):
                     raise ValueError(
