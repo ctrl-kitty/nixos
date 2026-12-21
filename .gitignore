@@ -1,3 +1,5 @@
 result
 .direnv
 .opencode
+.pi/
+/secrets/.pi-agent.age.*

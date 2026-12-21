@@ -5,6 +5,8 @@ image/png=qimgv.desktop;
 x-scheme-handler/tg=userapp-AyuGram Desktop-RFBXX3.desktop;userapp-AyuGram Desktop-M2JDZ3.desktop;
 x-scheme-handler/tonsite=userapp-AyuGram Desktop-SPJXX3.desktop;userapp-AyuGram Desktop-JD4BZ3.desktop;
 
+x-scheme-handler/clash=clash-verge.desktop;
+x-scheme-handler/clash-verge=clash-verge.desktop;
 [Default Applications]
 application/zip=org.kde.ark.desktop;
 image/jpeg=qimgv.desktop;
@@ -13,3 +15,6 @@ x-scheme-handler/claude-cli=claude-code-url-handler.desktop
 x-scheme-handler/discord=vesktop.desktop
 x-scheme-handler/tg=userapp-AyuGram Desktop-M2JDZ3.desktop
 x-scheme-handler/tonsite=userapp-AyuGram Desktop-JD4BZ3.desktop
+x-scheme-handler/clash=clash-verge.desktop;
+x-scheme-handler/clash-verge=clash-verge.desktop;
+x-scheme-handler/openpencil=OpenPencil-handler.desktop
