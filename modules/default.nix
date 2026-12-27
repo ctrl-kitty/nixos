@@ -118,5 +118,6 @@
 	openssl
 	clash-verge-rev
 	wl-clipboard
+	keepassxc
   ];
 }

@@ -56,6 +56,15 @@ window-rule {
     open-floating true
 }
 
+// KeePassXC Secret Service unlock and consent dialogs (English and Russian).
+window-rule {
+    match app-id=r#"(?i)^(org\.keepassxc\.)?keepassxc$"# title=r#"(?i)(Access Request|Запрос доступа|Unlock Database|Разблокиров)"#
+    open-floating true
+    open-focused true
+    default-column-width {}
+    default-window-height {}
+}
+
 window-rule {
     match app-id="^mpv$"
     default-column-width {}
