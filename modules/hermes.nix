@@ -4,7 +4,7 @@
   # 1. Симлинк /data -> /var/lib/hermes для 100% совместимости путей (мемори, скрипты, карантин)
   # и привязка downloads к домашней папке
   systemd.tmpfiles.rules = [
-    "Z /var/lib/hermes 2770 hermes hermes -"
+    "z /var/lib/hermes 2770 hermes hermes -"
     "L+ /data - - - - /var/lib/hermes"
     "L+ /var/lib/hermes/downloads - - - - /home/ktvsky/Downloads/hermes"
   ];

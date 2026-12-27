@@ -55,7 +55,6 @@ in
     # KVM access for the current user
     users.groups.kvm = { };
     boot.kernelModules = [
-      "kvm-intel"
       "kvm-amd"
     ];
   };

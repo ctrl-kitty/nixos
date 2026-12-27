@@ -50,6 +50,10 @@
   #  };
 
   services = {
+    # The system journal filled its 4G cap (100 files); flushing/vacuuming it
+    # during boot added several seconds. Keep it small instead.
+    journald.settings.Journal.SystemMaxUse = "500M";
+
     #  services.desktopManager.plasma6.enable = true;
 
     xserver.xkb = {
