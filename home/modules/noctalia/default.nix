@@ -12,7 +12,7 @@
     enable = true;
     systemd.enable = true;
     package = inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./clipboard-single-click-paste.patch ];
+      patches = (old.patches or [ ]) ++ [ ./clipboard-single-click-paste.patch ./network-card.patch ];
     });
 
     settings = {
@@ -20,6 +20,7 @@
         # Format: "<source>/<plugin-id>"
         enabled = [
           "andrewdems/vpn-manager"
+          "local/private-link"
         ];
       };
       audio = {
@@ -37,6 +38,7 @@
         concave_edge_corners = false;
         end = [
           "tray"
+          "private-link"
           "network"
           "bluetooth"
           "volume"
@@ -130,6 +132,11 @@
       };
 
       widget = {
+        private-link = {
+          type = "local/private-link:status";
+          actions.left = "panel-toggle control-center network";
+        };
+
         battery = {
           hide_when_full = true;
           hide_when_plugged = true;
@@ -169,6 +176,7 @@
   # so noctalia.service reaches active state only when noctalia is genuinely ready.
   systemd.user.services.noctalia = lib.mkIf config.programs.noctalia.systemd.enable {
     Service = {
+      Environment = [ "NOCTALIA_NETWORK_CARD=local/private-link:status" ];
       ExecStart = lib.mkForce "${lib.getExe config.programs.noctalia.package} --daemon";
       Type = lib.mkForce "forking";
     };

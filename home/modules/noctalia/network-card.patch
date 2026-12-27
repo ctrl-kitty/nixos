@@ -1,0 +1,206 @@
+diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_center/tabs/network_tab.cpp
+--- a/src/shell/control_center/tabs/network_tab.cpp
++++ b/src/shell/control_center/tabs/network_tab.cpp
+@@ -8,17 +8,22 @@
+ #include "i18n/i18n.h"
+ #include "render/core/renderer.h"
+ #include "render/scene/input_area.h"
++#include "scripting/plugin_ipc.h"
++#include "scripting/plugin_state_store.h"
+ #include "shell/panel/panel_manager.h"
+ #include "ui/builders.h"
+ #include "ui/controls/collapsible.h"
+ #include "ui/palette.h"
+ #include "ui/style.h"
+
++#include <nlohmann/json.hpp>
++
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
+ #include <cstddef>
+ #include <cstdint>
++#include <cstdlib>
+ #include <map>
+ #include <memory>
+ #include <optional>
+@@ -588,6 +593,112 @@
+   }
+ }
+
++// The selected plugin supplies display data only. Control events are routed to
++// its focused bar instance so a click on a multi-monitor setup runs just once.
++std::unique_ptr<Flex> NetworkTab::createPluginCard() {
++  const float scale = contentScale();
++  auto card = ui::column({
++      .out = &m_pluginCard,
++      .visible = false,
++      .configure = [scale, opacity = panelCardOpacity()](Flex& node) {
++        applySectionCardStyle(node, scale, opacity);
++      },
++  });
++  card->addChild(ui::row(
++      {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
++      ui::label({
++          .out = &m_pluginTitle,
++          .fontSize = Style::fontSizeTitle * scale,
++          .fontWeight = FontWeight::Bold,
++          .color = colorSpecFromRole(ColorRole::OnSurface),
++          .flexGrow = 1.0F,
++      }),
++      ui::button({
++          .out = &m_pluginExpand,
++          .text = "Details",
++          .variant = ButtonVariant::Ghost,
++          .onClick = [this] {
++            m_pluginExpanded = !m_pluginExpanded;
++            syncPluginCard();
++            PanelManager::instance().refresh();
++          },
++      }),
++      ui::button({
++          .out = &m_pluginButton,
++          .text = "Action",
++          .onClick = [this] {
++            if (!m_pluginAction.empty()) {
++              scripting::PluginIpcRouter::instance().dispatch(
++                  m_pluginEntry + " focused network-action " + m_pluginAction
++              );
++            }
++          },
++      })
++  ));
++  card->addChild(ui::label({
++      .out = &m_pluginStatus,
++      .fontSize = Style::fontSizeBody * scale,
++      .fontWeight = FontWeight::Bold,
++      .maxLines = 2,
++  }));
++  card->addChild(ui::label({
++      .out = &m_pluginDetail,
++      .fontSize = Style::fontSizeCaption * scale,
++      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++      .maxLines = 2,
++  }));
++  card->addChild(ui::label({
++      .out = &m_pluginHistory,
++      .fontSize = Style::fontSizeCaption * scale,
++      .color = colorSpecFromRole(ColorRole::OnSurface),
++      .maxLines = 32,
++      .visible = false,
++  }));
++  return card;
++}
++
++void NetworkTab::syncPluginCard() {
++  if (m_pluginCard == nullptr) {
++    return;
++  }
++  const auto data = nlohmann::json::parse(m_pluginData, nullptr, false);
++  if (!data.is_object()) {
++    m_pluginCard->setVisible(false);
++    return;
++  }
++  const auto field = [&data](const char* key) -> std::string {
++    const auto it = data.find(key);
++    return it != data.end() && it->is_string() ? it->get<std::string>() : std::string{};
++  };
++  m_pluginCard->setVisible(!field("title").empty());
++  m_pluginTitle->setText(field("title"));
++  m_pluginStatus->setText(field("status"));
++  const auto tone = field("tone");
++  const auto color = tone == "error" ? ColorRole::Error
++      : tone == "active" ? ColorRole::Primary : ColorRole::OnSurfaceVariant;
++  m_pluginStatus->setColor(colorSpecFromRole(color));
++  m_pluginDetail->setText(field("detail"));
++  m_pluginDetail->setVisible(!field("detail").empty());
++  m_pluginAction = field("action");
++  m_pluginButton->setText(field("button"));
++  m_pluginButton->setEnabled(!m_pluginAction.empty());
++  m_pluginButton->setVariant(tone == "active" ? ButtonVariant::Destructive : ButtonVariant::Default);
++  m_pluginExpand->setText(field(m_pluginExpanded ? "collapse" : "expand"));
++  m_pluginHistory->setText(field("history"));
++  m_pluginHistory->setVisible(m_pluginExpanded);
++}
++
++void NetworkTab::refreshPluginCard() {
++  const auto next = scripting::PluginStateStore::instance()
++                        .get(m_pluginEntry.substr(0, m_pluginEntry.find(':')), "network.card")
++                        .value_or("");
++  if (next != m_pluginData) {
++    m_pluginData = next;
++    syncPluginCard();
++    PanelManager::instance().refresh();
++  }
++}
++
+ std::unique_ptr<Flex> NetworkTab::create() {
+   const float scale = contentScale();
+
+@@ -854,6 +965,10 @@
+   scrollContent->setAlign(FlexAlign::Stretch);
+   scrollContent->setGap(Style::spaceMd * scale);
+   scrollContent->addChild(std::move(passwordCard));
++  if (const char* entry = std::getenv("NOCTALIA_NETWORK_CARD"); entry != nullptr && *entry != 0) {
++    m_pluginEntry = entry;
++    scrollContent->addChild(createPluginCard());
++  }
+   scrollContent->addChild(
+       ui::column({
+           .out = &m_list,
+@@ -873,6 +988,11 @@
+     return;
+   }
+   m_active = active;
++  m_pluginTimer.stop();
++  if (active && m_pluginCard != nullptr) {
++    refreshPluginCard();
++    m_pluginTimer.startRepeating(std::chrono::milliseconds(750), [this] { refreshPluginCard(); });
++  }
+   if (m_active && m_network != nullptr) {
+     m_network->requestScan();
+   }
+@@ -910,6 +1030,10 @@
+ }
+
+ void NetworkTab::onClose() {
++  m_pluginTimer.stop();
++  m_pluginCard = nullptr;
++  m_pluginData.clear();
++  m_pluginExpanded = false;
+   m_rootLayout = nullptr;
+   m_currentCard = nullptr;
+   m_currentTitle = nullptr;
+diff -ur a/src/shell/control_center/tabs/network_tab.h b/src/shell/control_center/tabs/network_tab.h
+--- a/src/shell/control_center/tabs/network_tab.h
++++ b/src/shell/control_center/tabs/network_tab.h
+@@ -48,6 +48,9 @@
+   // A backend exists and its daemon is on the bus.
+   bool networkAvailable() const noexcept;
+   void syncCurrentCard();
++  std::unique_ptr<Flex> createPluginCard();
++  void syncPluginCard();
++  void refreshPluginCard();
+   void beginPendingAction(bool wasConnected);
+   void requestWirelessEnabled(bool enabled);
+   void handleWirelessEnabledCompletion(std::uint64_t generation, bool success);
+@@ -86,6 +89,19 @@
+   ModemManagerService* m_modem = nullptr;
+
+   Flex* m_rootLayout = nullptr;
++  Flex* m_pluginCard = nullptr;
++  Label* m_pluginTitle = nullptr;
++  Label* m_pluginStatus = nullptr;
++  Label* m_pluginDetail = nullptr;
++  Label* m_pluginHistory = nullptr;
++  Button* m_pluginButton = nullptr;
++  Button* m_pluginExpand = nullptr;
++  Timer m_pluginTimer;
++  std::string m_pluginEntry;
++  std::string m_pluginData;
++  std::string m_pluginAction;
++  bool m_pluginExpanded = false;
++
+   Flex* m_currentCard = nullptr;
+   Label* m_currentTitle = nullptr;
+   Label* m_currentDetail = nullptr;
