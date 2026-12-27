@@ -1,1 +1,2 @@
 secrets/pi-agent.age binary
+modules/xray-data/*.dat binary

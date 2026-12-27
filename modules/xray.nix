@@ -1,5 +1,11 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
+  # Russian bypass lists imported from the Remnawave server.
+  xrayGeodata = pkgs.runCommand "xray-geodata" { } ''
+    mkdir -p $out
+    ln -s ${./xray-data/geoip.dat} $out/geoip.dat
+    ln -s ${./xray-data/geosite.dat} $out/geosite.dat
+  '';
   # Each secret holds a JSON fragment. Keep the quotes inside the encrypted
   # value and let sops-nix insert the fragments only at activation.
   secrets = [
@@ -37,7 +43,7 @@ let
         {
           address = "77.88.8.8";
           port = 53;
-          domains = [ "geosite:category-ru" ];
+          domains = [ "geosite:ru" ];
         }
         "https://dns.google/dns-query"
       ];
@@ -107,6 +113,30 @@ let
           ip = config.sops.placeholder.xray-networks;
           outboundTag = "corp";
         }
+        # Steam: bypass the upstream proxy; work destinations above still win.
+        {
+          type = "field";
+          process = [
+            "steam"
+            "steamwebhelper"
+          ];
+          outboundTag = "direct";
+        }
+        # OpenCode: bypass the upstream proxy; work destinations above still win.
+        {
+          type = "field";
+          domain = [
+            "domain:opencode.ai"
+            "domain:models.dev"
+            "domain:github.com"
+            "domain:githubusercontent.com"
+            "domain:registry.npmjs.org"
+            "domain:googleapis.com"
+            "domain:accounts.google.com"
+            "domain:gstatic.com"
+          ];
+          outboundTag = "direct";
+        }
         {
           type = "field";
           ip = [ "geoip:private" ];
@@ -114,7 +144,7 @@ let
         }
         {
           type = "field";
-          domain = [ "geosite:category-ru" ];
+          domain = [ "geosite:ru" ];
           outboundTag = "direct";
         }
         {
@@ -145,9 +175,14 @@ in
   systemd.services.xray = {
     after = [ "firewall.service" ];
     requires = [ "firewall.service" ];
+    environment.XRAY_LOCATION_ASSET = xrayGeodata;
     serviceConfig = {
       Restart = "on-failure";
       RestartSec = 3;
+      # Process-based routing reads /proc/<pid>/fd, which requires Xray to share
+      # the target process's UID. Run as the desktop user instead of DynamicUser.
+      DynamicUser = lib.mkForce false;
+      User = "ktvsky";
       AmbientCapabilities = lib.mkForce "";
       CapabilityBoundingSet = lib.mkForce "";
     };
