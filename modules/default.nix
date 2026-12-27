@@ -19,6 +19,7 @@
     ./security/firejail.nix
     ./security/web-pentest.nix
     ./security/sops.nix
+    ./xray.nix
     ./gaming/steam.nix
     ./gaming/genshin.nix
     ./hermes.nix
@@ -35,12 +36,6 @@
     ];
   };
   programs.androidVm.enable = true;
-  programs.throne = {
-    #    package = pkgs.unstable.throne;
-    enable = true;
-    tunMode.enable = true;
-    tunMode.setuid = true;
-  };
   # for uv
   programs.nix-ld = {
     enable = true;
@@ -96,6 +91,7 @@
     unstable.ayugram-desktop
     unstable.prismlauncher
     flclashx
+    learnharness
     genoffice
     kdePackages.ark
     unrar

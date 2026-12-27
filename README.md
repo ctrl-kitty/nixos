@@ -35,6 +35,31 @@ nix flake show
 sudo nixos-rebuild build --flake .#<host>
 ```
 
+## Xray on both hosts
+
+The system service starts at boot. Use HTTP or SOCKS5h on `127.0.0.1:2080`.
+The original loopback listeners are available at `10808` (SOCKS) and `10809`
+(HTTP). Applications must use a proxy to follow these routes.
+
+The outbound and work destinations live in `secrets/xray.json`. Edit with
+`nix shell nixpkgs#sops -c sops edit secrets/xray.json`. The three values
+are JSON strings containing one outbound object and two arrays. SOPS renders
+the config under `/run/secrets` and systemd passes it to Xray as a credential.
+Work traffic requires a separate SOCKS5 service on `127.0.0.1:1080`. Use
+SOCKS5h or HTTP CONNECT to let it resolve work hostnames. Matching requests
+fail when that service is offline.
+
+Docker host networking uses the loopback address. For default and Compose
+bridges, map the host gateway and opt into the proxy in the client.
+
+```bash
+docker run --rm --add-host host.docker.internal:host-gateway curlimages/curl:8.11.1 \
+  --proxy socks5h://host.docker.internal:2080 https://example.com/
+```
+
+In Compose, use `extra_hosts: ["host.docker.internal:host-gateway"]` and
+set `HTTPS_PROXY=http://host.docker.internal:2080` for HTTP clients.
+
 ## Run an agent in a project VM
 
 The DeskNix configuration installs `agent` as a system command. Start it
@@ -243,6 +268,9 @@ nix build path:.#proton-game
 
 ## Desktop applications and file associations
 
+LearnHarness is available from the application menu or as `learnharness`.
+FlClashX remains installed for manual use.
+
 ### Discord on DeskNix
 
 Vesktop still starts at login. To try the official Rust client, open
@@ -250,7 +278,7 @@ Vesktop still starts at login. To try the official Rust client, open
 Discord controls [early access](https://support.discord.com/hc/en-us/articles/45653406599575-How-to-Try-Discord-Phoenix-with-Nitro-Early-Access).
 Phoenix has its own login and does not inherit Vesktop's Nixcord plugins.
 
-Both launchers use the same per-app TCP and UDP routing through Throne.
+Both launchers use the same per-app TCP and UDP routing through Xray.
 They wait up to about a minute for the proxy on `127.0.0.1:2080` and exit
 if it is unavailable. Test voice and screen sharing before changing autostart.
 The Phoenix package comes from [Nixpkgs PR 600743](https://github.com/NixOS/nixpkgs/pull/600743).

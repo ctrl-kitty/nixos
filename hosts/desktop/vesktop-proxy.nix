@@ -20,18 +20,18 @@ let
     }) [ "127.0.0.1" "::1" ];
     outbounds = [{
       type = "socks";
-      tag = "throne";
+      tag = "xray";
       server = "127.0.0.1";
       server_port = 2080;
       version = "5";
     }];
     route = {
-      final = "throne";
+      final = "xray";
       # The host's LAN resolver is not reachable from the proxy's egress.
       rules = [{
         port = 53;
         action = "route";
-        outbound = "throne";
+        outbound = "xray";
         override_address = "1.1.1.1";
       }];
     };
@@ -86,7 +86,6 @@ let
   '';
 
   launchInScope = pkgs.writeShellScript "discord-proxy-launch" ''
-    # Throne can take more than ten seconds to bind at login.
     for attempt in {1..300}; do
       if ${systemctl} is-active --quiet vesktop-proxy.service &&
          (true </dev/tcp/127.0.0.1/2080) 2>/dev/null; then
@@ -98,7 +97,7 @@ let
       fi
       ${pkgs.coreutils}/bin/sleep 0.2
     done
-    echo "Discord proxy or Throne at 127.0.0.1:2080 is unavailable." >&2
+    echo "Discord proxy or Xray at 127.0.0.1:2080 is unavailable." >&2
     exit 1
   '';
 
@@ -124,10 +123,10 @@ in
   };
 
   systemd.services.vesktop-proxy = {
-    description = "Forward Vesktop and Discord Phoenix TCP and UDP to Throne";
+    description = "Forward Vesktop and Discord Phoenix TCP and UDP to Xray";
     wantedBy = [ "multi-user.target" ];
     requires = [ "vesktop-proxy-routes.service" ];
-    after = [ "vesktop-proxy-routes.service" ];
+    after = [ "vesktop-proxy-routes.service" "xray.service" ];
     serviceConfig = {
       ExecStart = "${lib.getExe pkgs.sing-box} run -c ${relayConfig}";
       DynamicUser = true;

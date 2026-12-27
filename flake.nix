@@ -130,6 +130,7 @@
             anirust = anirust.packages.${final.stdenv.hostPlatform.system}.default;
             libayatana-ido = final.callPackage ./pkgs/libayatana-ido.nix { };
             flclashx = final.callPackage ./pkgs/flclashx.nix { };
+            learnharness = final.callPackage ./pkgs/learnharness.nix { };
             genoffice = final.callPackage ./pkgs/genoffice.nix { };
             proton-game = final.callPackage ./pkgs/proton-game { };
             logseq-og =
