@@ -1,6 +1,5 @@
-diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_center/tabs/network_tab.cpp
---- a/src/shell/control_center/tabs/network_tab.cpp
-+++ b/src/shell/control_center/tabs/network_tab.cpp
+--- a/src/shell/control_center/tabs/network_tab.cpp	2026-12-27 16:42:09.877939962 +0300
++++ b/src/shell/control_center/tabs/network_tab.cpp	2026-12-27 16:42:45.385761360 +0300
 @@ -8,17 +8,22 @@
  #include "i18n/i18n.h"
  #include "render/core/renderer.h"
@@ -12,7 +11,7 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
  #include "ui/controls/collapsible.h"
  #include "ui/palette.h"
  #include "ui/style.h"
-
+ 
 +#include <nlohmann/json.hpp>
 +
  #include <algorithm>
@@ -24,10 +23,10 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
  #include <map>
  #include <memory>
  #include <optional>
-@@ -588,6 +593,112 @@
+@@ -588,6 +593,132 @@
    }
  }
-
+ 
 +// The selected plugin supplies display data only. Control events are routed to
 +// its focused bar instance so a click on a multi-monitor setup runs just once.
 +std::unique_ptr<Flex> NetworkTab::createPluginCard() {
@@ -58,15 +57,23 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
 +            PanelManager::instance().refresh();
 +          },
 +      }),
-+      ui::button({
-+          .out = &m_pluginButton,
-+          .text = "Action",
-+          .onClick = [this] {
-+            if (!m_pluginAction.empty()) {
-+              scripting::PluginIpcRouter::instance().dispatch(
-+                  m_pluginEntry + " focused network-action " + m_pluginAction
-+              );
++      ui::toggle({
++          .out = &m_pluginToggle,
++          .toggleSize = ToggleSize::Medium,
++          .scale = scale,
++          .onChange = [this](bool checked) {
++            if (m_pluginEntry.empty()) {
++              return;
 +            }
++            m_pluginTogglePending = true;
++            m_pluginToggleTarget = checked;
++            m_pluginToggleSince = std::chrono::steady_clock::now();
++            if (m_pluginToggle != nullptr) {
++              m_pluginToggle->setEnabled(false);
++            }
++            scripting::PluginIpcRouter::instance().dispatch(
++                m_pluginEntry + " focused network-action " + (checked ? "start" : "stop")
++            );
 +          },
 +      })
 +  ));
@@ -105,6 +112,10 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
 +    const auto it = data.find(key);
 +    return it != data.end() && it->is_string() ? it->get<std::string>() : std::string{};
 +  };
++  const auto boolField = [&data](const char* key, bool fallback) -> bool {
++    const auto it = data.find(key);
++    return it != data.end() && it->is_boolean() ? it->get<bool>() : fallback;
++  };
 +  m_pluginCard->setVisible(!field("title").empty());
 +  m_pluginTitle->setText(field("title"));
 +  m_pluginStatus->setText(field("status"));
@@ -114,10 +125,13 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
 +  m_pluginStatus->setColor(colorSpecFromRole(color));
 +  m_pluginDetail->setText(field("detail"));
 +  m_pluginDetail->setVisible(!field("detail").empty());
-+  m_pluginAction = field("action");
-+  m_pluginButton->setText(field("button"));
-+  m_pluginButton->setEnabled(!m_pluginAction.empty());
-+  m_pluginButton->setVariant(tone == "active" ? ButtonVariant::Destructive : ButtonVariant::Default);
++  const bool active = boolField("active", field("action") == "stop");
++  const bool enabled = boolField("toggle_enabled", !field("action").empty());
++  if (m_pluginTogglePending && active == m_pluginToggleTarget) {
++    m_pluginTogglePending = false;
++  }
++  m_pluginToggle->setChecked(m_pluginTogglePending ? m_pluginToggleTarget : active);
++  m_pluginToggle->setEnabled(!m_pluginTogglePending && enabled);
 +  m_pluginExpand->setText(field(m_pluginExpanded ? "collapse" : "expand"));
 +  m_pluginHistory->setText(field("history"));
 +  m_pluginHistory->setVisible(m_pluginExpanded);
@@ -127,7 +141,12 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
 +  const auto next = scripting::PluginStateStore::instance()
 +                        .get(m_pluginEntry.substr(0, m_pluginEntry.find(':')), "network.card")
 +                        .value_or("");
-+  if (next != m_pluginData) {
++  const bool pendingExpired = m_pluginTogglePending
++      && std::chrono::steady_clock::now() - m_pluginToggleSince > std::chrono::seconds(8);
++  if (next != m_pluginData || pendingExpired) {
++    if (pendingExpired) {
++      m_pluginTogglePending = false;
++    }
 +    m_pluginData = next;
 +    syncPluginCard();
 +    PanelManager::instance().refresh();
@@ -136,8 +155,8 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
 +
  std::unique_ptr<Flex> NetworkTab::create() {
    const float scale = contentScale();
-
-@@ -854,6 +965,10 @@
+ 
+@@ -854,6 +985,10 @@
    scrollContent->setAlign(FlexAlign::Stretch);
    scrollContent->setGap(Style::spaceMd * scale);
    scrollContent->addChild(std::move(passwordCard));
@@ -148,7 +167,7 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
    scrollContent->addChild(
        ui::column({
            .out = &m_list,
-@@ -873,6 +988,11 @@
+@@ -873,6 +1008,11 @@
      return;
    }
    m_active = active;
@@ -160,20 +179,21 @@ diff -ur a/src/shell/control_center/tabs/network_tab.cpp b/src/shell/control_cen
    if (m_active && m_network != nullptr) {
      m_network->requestScan();
    }
-@@ -910,6 +1030,10 @@
+@@ -910,6 +1050,12 @@
  }
-
+ 
  void NetworkTab::onClose() {
 +  m_pluginTimer.stop();
 +  m_pluginCard = nullptr;
 +  m_pluginData.clear();
 +  m_pluginExpanded = false;
++  m_pluginTogglePending = false;
++  m_pluginToggle = nullptr;
    m_rootLayout = nullptr;
    m_currentCard = nullptr;
    m_currentTitle = nullptr;
-diff -ur a/src/shell/control_center/tabs/network_tab.h b/src/shell/control_center/tabs/network_tab.h
---- a/src/shell/control_center/tabs/network_tab.h
-+++ b/src/shell/control_center/tabs/network_tab.h
+--- a/src/shell/control_center/tabs/network_tab.h	2026-12-27 16:42:09.878036377 +0300
++++ b/src/shell/control_center/tabs/network_tab.h	2026-12-27 16:42:45.385980780 +0300
 @@ -48,6 +48,9 @@
    // A backend exists and its daemon is on the bus.
    bool networkAvailable() const noexcept;
@@ -184,22 +204,24 @@ diff -ur a/src/shell/control_center/tabs/network_tab.h b/src/shell/control_cente
    void beginPendingAction(bool wasConnected);
    void requestWirelessEnabled(bool enabled);
    void handleWirelessEnabledCompletion(std::uint64_t generation, bool success);
-@@ -86,6 +89,19 @@
+@@ -86,6 +89,21 @@
    ModemManagerService* m_modem = nullptr;
-
+ 
    Flex* m_rootLayout = nullptr;
 +  Flex* m_pluginCard = nullptr;
 +  Label* m_pluginTitle = nullptr;
 +  Label* m_pluginStatus = nullptr;
 +  Label* m_pluginDetail = nullptr;
 +  Label* m_pluginHistory = nullptr;
-+  Button* m_pluginButton = nullptr;
++  Toggle* m_pluginToggle = nullptr;
 +  Button* m_pluginExpand = nullptr;
 +  Timer m_pluginTimer;
 +  std::string m_pluginEntry;
 +  std::string m_pluginData;
-+  std::string m_pluginAction;
 +  bool m_pluginExpanded = false;
++  bool m_pluginTogglePending = false;
++  bool m_pluginToggleTarget = false;
++  std::chrono::steady_clock::time_point m_pluginToggleSince;
 +
    Flex* m_currentCard = nullptr;
    Label* m_currentTitle = nullptr;

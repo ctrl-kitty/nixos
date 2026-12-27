@@ -23,6 +23,7 @@ in
       {
         "private-link/plugin.toml" = "private-link-manifest";
         "private-link/bar.luau" = "private-link-widget";
+        "private-link/auth.luau" = "private-link-auth";
         private-link-controller = "private-link-controller";
         private-link-project = "private-link-project";
       };
@@ -43,13 +44,7 @@ in
         RuntimeDirectory = "private-link";
         RuntimeDirectoryMode = "0700";
         UMask = "0077";
-        Environment = "PATH=${
-          lib.makeBinPath [
-            pkgs.docker
-            pkgs.zenity
-            pkgs.libnotify
-          ]
-        }:/run/current-system/sw/bin";
+        Environment = "PATH=${lib.makeBinPath [ pkgs.docker ]}:/run/current-system/sw/bin";
         ExecStart = controller;
         ExecStopPost = "${controller} cleanup";
         TimeoutStopSec = 20;

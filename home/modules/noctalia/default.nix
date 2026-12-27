@@ -99,6 +99,9 @@
       notifications = {
         show_actions = false;
       };
+      osd = {
+        hide_delay_ms = 1500;
+      };
       shell = {
         app_icon_colorize = true;
         polkit_agent = true;
