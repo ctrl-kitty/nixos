@@ -1,5 +1,6 @@
 {
   config,
+  flakeHost,
   inputs,
   lib,
   pkgs,
@@ -41,7 +42,7 @@
           "network"
           "bluetooth"
           "volume"
-          "battery"
+        ] ++ lib.optional (flakeHost == "laptop") "battery" ++ [
           "brightness"
           "clock"
           "session"
@@ -55,6 +56,10 @@
           "control-center"
           "workspaces"
         ];
+      };
+
+      control_center = lib.mkIf (flakeHost == "desktop") {
+        hidden_tabs = [ "power" ];
       };
 
       location = {
@@ -139,7 +144,7 @@
           actions.left = "panel-toggle control-center network";
         };
 
-        battery = {
+        battery = lib.mkIf (flakeHost == "laptop") {
           hide_when_full = true;
           hide_when_plugged = true;
         };
