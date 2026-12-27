@@ -19,7 +19,6 @@
       plugins = {
         # Format: "<source>/<plugin-id>"
         enabled = [
-          "andrewdems/vpn-manager"
           "local/private-link"
         ];
       };
