@@ -85,20 +85,31 @@ let
     RULES
   '';
 
-  launchInScope = pkgs.writeShellScript "vesktop-proxy-launch" ''
-    for attempt in {1..50}; do
+  launchInScope = pkgs.writeShellScript "discord-proxy-launch" ''
+    # Throne can take more than ten seconds to bind at login.
+    for attempt in {1..300}; do
       if ${systemctl} is-active --quiet vesktop-proxy.service &&
          (true </dev/tcp/127.0.0.1/2080) 2>/dev/null; then
         if ! ${config.security.wrapperDir}/sudo -n ${armProxy}; then
-          echo "Could not enable routing for Vesktop." >&2
+          echo "Could not enable Discord proxy routing." >&2
           exit 1
         fi
         exec "$@"
       fi
       ${pkgs.coreutils}/bin/sleep 0.2
     done
-    echo "Vesktop proxy or Throne at 127.0.0.1:2080 is unavailable." >&2
+    echo "Discord proxy or Throne at 127.0.0.1:2080 is unavailable." >&2
     exit 1
+  '';
+
+  proxiedClient = package: ''
+    exec ${pkgs.systemd}/bin/systemd-run --user --scope --quiet --slice=${slice} -- \
+      ${launchInScope} ${lib.getExe package} "$@"
+  '';
+  phoenix = pkgs.writeShellScriptBin "discord-phoenix" (proxiedClient pkgs.discord-phoenix);
+  proxyScope = ''
+    [Scope]
+    Slice=${slice}
   '';
 in
 {
@@ -113,7 +124,7 @@ in
   };
 
   systemd.services.vesktop-proxy = {
-    description = "Forward Vesktop TCP and UDP to Throne";
+    description = "Forward Vesktop and Discord Phoenix TCP and UDP to Throne";
     wantedBy = [ "multi-user.target" ];
     requires = [ "vesktop-proxy-routes.service" ];
     after = [ "vesktop-proxy-routes.service" ];
@@ -136,20 +147,25 @@ in
   }];
 
   home-manager.users.${user} = {
-    # Chromium creates its own scope when it registers with the desktop portal.
-    xdg.configFile."systemd/user/app-vesktop-.scope.d/proxy.conf".text = ''
-      [Scope]
-      Slice=${slice}
-    '';
+    # Keep portal-created scopes in the same slice as the original process.
+    xdg.configFile."systemd/user/app-vesktop-.scope.d/proxy.conf".text = proxyScope;
+    xdg.configFile."systemd/user/app-com.discord.libdiscord-.scope.d/proxy.conf".text = proxyScope;
+
+    # Expose only the proxied launcher. Leave discord:// links and autostart to Vesktop.
+    home.packages = [ phoenix ];
+    xdg.desktopEntries."com.discord.libdiscord" = {
+      name = "Discord Phoenix";
+      exec = "${phoenix}/bin/discord-phoenix %u";
+      icon = "${pkgs.discord-phoenix}/share/icons/hicolor/256x256/apps/com.discord.libdiscord.png";
+      categories = [ "Network" "InstantMessaging" ];
+      settings.StartupWMClass = "com.discord.libdiscord";
+    };
 
     programs.nixcord.vesktop.package =
       lib.makeOverridable (args:
         let
           unwrapped = pkgs.unstable.vesktop.override args;
-          launcher = pkgs.writeShellScript "vesktop" ''
-            exec ${pkgs.systemd}/bin/systemd-run --user --scope --quiet --slice=${slice} -- \
-              ${launchInScope} ${lib.getExe unwrapped} "$@"
-          '';
+          launcher = pkgs.writeShellScript "vesktop" (proxiedClient unwrapped);
         in
         pkgs.symlinkJoin {
           inherit (unwrapped) name meta;

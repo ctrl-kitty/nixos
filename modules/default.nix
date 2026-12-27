@@ -49,7 +49,7 @@
       ++ (with pkgs; [
         glib # libglib-2.0.so.0
         libayatana-appindicator
-        keybinder
+        keybinder3
         #        libGL
         #        stdenv.cc.cc.lib
         #        libxkbcommon
@@ -79,7 +79,7 @@
     #  opencode # 4 gb trash??
     #    obs-studio
     anirust
-    libreoffice-qt6-fresh # 1.5 gb
+    libreoffice-qt-stable # 1.5 gb
     git
     unstable.unityhub
     unstable.blender

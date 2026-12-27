@@ -1,8 +1,6 @@
 { lib, flakeHost, ... }:
 
 lib.mkIf (flakeHost == "desktop") {
-  # fix version check due to nixpkgs follows?
-  aagl.enableNixpkgsReleaseBranchCheck = false;
   programs.anime-game-launcher.enable = true;
 
   nix.settings = {

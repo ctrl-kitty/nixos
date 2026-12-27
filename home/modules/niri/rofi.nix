@@ -2,10 +2,10 @@
 {
   programs.rofi = {
     enable = true;
-    terminal = "wezterm";
-    cycle = true;
-    font = lib.mkForce "JetBrainsMono Nerd Font Bold 10";
-    extraConfig = {
+    settings = {
+      terminal = "wezterm";
+      cycle = true;
+      font = lib.mkForce "JetBrainsMono Nerd Font Bold 10";
       show-icons = true;
 
       border = 2;

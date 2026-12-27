@@ -15,7 +15,7 @@ let
     hash = "sha256-d1BhPN5HGJKhKaWG1O8kD2CoFVvgqToM+EmK8XpTmyg=";
   };
 
-  appimageContents = appimageTools.extractType2 { inherit pname version src; };
+  appimageContents = appimageTools.extract { inherit pname version src; };
 
   # GUI. On every launch it symlinks its bundled CLI launcher into the first
   # writable user bin dir; that launcher runs Electron outside the FHS env and
