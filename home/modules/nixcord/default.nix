@@ -1,4 +1,4 @@
-{ ... }:
+{ pkgs, ... }:
 {
   programs.nixcord = {
     enable = true;
@@ -9,7 +9,8 @@
 	# Do not install basic discord
     discord.enable = false;
     # equibop.enable = true;
-    # vencord.enable = false;
+    # Use the packaged release so Vesktop does not need a separate Bun dependency fetch.
+    discord.vencord.package = pkgs.vencord;
     # equicord.enable = true;
     
 	vesktop.enable = true;

@@ -7,6 +7,7 @@
 }:
 # nix shell nixpkgs#jq nixpkgs#colordiff -c bash -c "colordiff -u --nobanner <(jq -S . ~/.config/noctalia/settings.json) <(noctalia-shell ipc call state all | jq -S .settings)"
 {
+  stylix.targets.noctalia.enable = false;
   programs.noctalia = {
     enable = true;
     systemd.enable = true;

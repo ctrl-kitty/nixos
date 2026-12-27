@@ -2,7 +2,6 @@
   pkgs,
   config,
   lib,
-  osConfig,
   ...
 }:
 let
@@ -31,11 +30,6 @@ in
 {
   systemd.user.services = lib.listToAttrs [
     (mkAutostartService {
-      name = "throne";
-      description = "Throne";
-      exec = "${osConfig.programs.throne.package}/bin/Throne -tray -appdata";
-    })
-    (mkAutostartService {
       name = "ayugram";
       description = "AyuGram Desktop";
       exec = "${pkgs.ayugram-desktop}/bin/AyuGram -startintray";
@@ -45,14 +39,5 @@ in
       description = "Vesktop";
       exec = "${config.programs.nixcord.finalPackage.vesktop}/bin/vesktop --start-minimized";
     }))
-    (mkAutostartService {
-      name = "flclashx";
-      description = "FlClashX";
-      exec = "${pkgs.flclashx}/bin/flclashx";
-    })
   ];
-
-  home.activation.cleanupStaleAutostart = config.lib.dag.entryAfter ["linkGeneration"] ''
-    rm -f "$HOME/.config/autostart/Throne.desktop"
-  '';
 }

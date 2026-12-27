@@ -68,7 +68,6 @@ in
     ./niri/default.nix
     ./noctalia/default.nix
     ./pi/default.nix
-    ./throne/default.nix
     ./xdg/mimeapps.nix
     ./xdg/autostart.nix
     ./xdg/portals.nix

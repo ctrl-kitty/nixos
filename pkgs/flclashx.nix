@@ -11,7 +11,7 @@ let
 
   # Extract once, and patch the Flutter AOT path the embedder expects
   # (it looks for libapp.so next to the executable, but it lives in usr/lib).
-  appimageContents = appimageTools.extractType2 {
+  appimageContents = appimageTools.extract {
     inherit pname version;
     src = appimage;
     postExtract = ''
@@ -31,7 +31,7 @@ appimageTools.wrapAppImage {
     libayatana-indicator
     libayatana-ido
     libdbusmenu-gtk3
-    keybinder
+    keybinder3
     # GTK3 / Flutter runtime closure (FHS env only symlinks direct outputs)
     gtk3
     libepoxy

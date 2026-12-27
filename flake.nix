@@ -4,7 +4,12 @@
   inputs = {
     nixpkgs-unstable.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     nixpkgs-master.url = "github:nixos/nixpkgs?ref=master";
-    nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-26.11";
+    # NixOS/nixpkgs#600743. Import only the Phoenix package until it reaches stable.
+    discord-phoenix-nixpkgs = {
+      url = "github:NixOS/nixpkgs/dba26c616c812554497f4491104157cf53fcd6fb";
+      flake = false;
+    };
     # PR #516682: Markdown-based Logseq OG with Electron 40+ plugin fixes.
     logseq-nixpkgs = {
       url = "github:NixOS/nixpkgs/7aa04bb9323bbc4b95a681dd1b4f3ae01e2e9463";
@@ -12,15 +17,20 @@
     };
     anirust.url = "github:ctrl-kitty/anirust";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixvim = {
-      url = "github:nix-community/nixvim/nixos-26.05";
+      url = "github:nix-community/nixvim/nixos-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     stylix = {
-      url = "github:nix-community/stylix/release-26.05";
+      url = "github:nix-community/stylix/release-26.11";
+      # Use the same GNOME Shell revision as Stylix via the GitHub mirror.
+      inputs.gnome-shell = {
+        url = "github:GNOME/gnome-shell/e0fdc4c13250e9a9b8ea9594c83925274f4a5dca";
+        flake = false;
+      };
       inputs.nixpkgs.follows = "nixpkgs";
     };
     burpsuitepro = {
@@ -114,10 +124,13 @@
                   }
                 );
             unityhub = final.unstable.unityhub;
+            discord-phoenix =
+              final.callPackage "${inputs.discord-phoenix-nixpkgs}/pkgs/by-name/di/discord-phoenix/package.nix" { };
             burpsuitepro = burpsuitepro.packages.${final.stdenv.hostPlatform.system}.default;
             anirust = anirust.packages.${final.stdenv.hostPlatform.system}.default;
             libayatana-ido = final.callPackage ./pkgs/libayatana-ido.nix { };
             flclashx = final.callPackage ./pkgs/flclashx.nix { };
+            learnharness = final.callPackage ./pkgs/learnharness.nix { };
             genoffice = final.callPackage ./pkgs/genoffice.nix { };
             proton-game = final.callPackage ./pkgs/proton-game { };
             logseq-og =

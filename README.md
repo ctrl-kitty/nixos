@@ -35,6 +35,31 @@ nix flake show
 sudo nixos-rebuild build --flake .#<host>
 ```
 
+## Xray on both hosts
+
+The system service starts at boot. Use HTTP or SOCKS5h on `127.0.0.1:2080`.
+The original loopback listeners are available at `10808` (SOCKS) and `10809`
+(HTTP). Applications must use a proxy to follow these routes.
+
+The outbound and work destinations live in `secrets/xray.json`. Edit with
+`nix shell nixpkgs#sops -c sops edit secrets/xray.json`. The three values
+are JSON strings containing one outbound object and two arrays. SOPS renders
+the config under `/run/secrets` and systemd passes it to Xray as a credential.
+Work traffic requires a separate SOCKS5 service on `127.0.0.1:1080`. Use
+SOCKS5h or HTTP CONNECT to let it resolve work hostnames. Matching requests
+fail when that service is offline.
+
+Docker host networking uses the loopback address. For default and Compose
+bridges, map the host gateway and opt into the proxy in the client.
+
+```bash
+docker run --rm --add-host host.docker.internal:host-gateway curlimages/curl:8.11.1 \
+  --proxy socks5h://host.docker.internal:2080 https://example.com/
+```
+
+In Compose, use `extra_hosts: ["host.docker.internal:host-gateway"]` and
+set `HTTPS_PROXY=http://host.docker.internal:2080` for HTTP clients.
+
 ## Run an agent in a project VM
 
 The DeskNix configuration installs `agent` as a system command. Start it
@@ -83,7 +108,7 @@ their own single-user Nix store and profile on the project disk. Install a
 package inside the guest shell, for example:
 
 ```bash
-nix profile add github:NixOS/nixpkgs/nixos-26.05#hello
+nix profile add github:NixOS/nixpkgs/nixos-26.11#hello
 hello
 ```
 
@@ -147,9 +172,9 @@ matches the monitor's identity, and skips the cycle if no other display is
 active. It is a startup workaround; its effect across GDM and Niri still needs
 confirmation after applying the configuration and rebooting.
 
-`modules/graphic/niri.nix` pins xwayland-satellite to the upstream commit that
-merged [the Steam and Unity popup-focus fix](https://github.com/Supreeeme/xwayland-satellite/pull/494).
-The source and Cargo dependencies are hash-pinned until a release includes it.
+`modules/graphic/niri.nix` uses xwayland-satellite from NixOS 26.11.
+[Version 0.8.3](https://github.com/Supreeeme/xwayland-satellite/releases/tag/v0.8.3)
+includes the Steam and Unity popup-focus fix.
 
 To apply the display-manager change at the next boot, build a boot generation,
 then reboot when convenient (use `laptop` on the laptop):
@@ -242,6 +267,22 @@ nix build path:.#proton-game
 ```
 
 ## Desktop applications and file associations
+
+LearnHarness is available from the application menu or as `learnharness`.
+FlClashX remains installed for manual use.
+
+### Discord on DeskNix
+
+Vesktop still starts at login. To try the official Rust client, open
+**Discord Phoenix** from the application menu or run `discord-phoenix`.
+Discord controls [early access](https://support.discord.com/hc/en-us/articles/45653406599575-How-to-Try-Discord-Phoenix-with-Nitro-Early-Access).
+Phoenix has its own login and does not inherit Vesktop's Nixcord plugins.
+
+Both launchers use the same per-app TCP and UDP routing through Xray.
+They wait up to about a minute for the proxy on `127.0.0.1:2080` and exit
+if it is unavailable. Test voice and screen sharing before changing autostart.
+The Phoenix package comes from [Nixpkgs PR 600743](https://github.com/NixOS/nixpkgs/pull/600743).
+Once it reaches the stable channel, remove the extra input and overlay.
 
 ### Clipboard history
 

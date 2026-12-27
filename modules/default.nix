@@ -19,6 +19,7 @@
     ./security/firejail.nix
     ./security/web-pentest.nix
     ./security/sops.nix
+    ./xray.nix
     ./gaming/steam.nix
     ./gaming/genshin.nix
     ./hermes.nix
@@ -35,12 +36,6 @@
     ];
   };
   programs.androidVm.enable = true;
-  programs.throne = {
-    #    package = pkgs.unstable.throne;
-    enable = true;
-    tunMode.enable = true;
-    tunMode.setuid = true;
-  };
   # for uv
   programs.nix-ld = {
     enable = true;
@@ -49,7 +44,7 @@
       ++ (with pkgs; [
         glib # libglib-2.0.so.0
         libayatana-appindicator
-        keybinder
+        keybinder3
         #        libGL
         #        stdenv.cc.cc.lib
         #        libxkbcommon
@@ -79,7 +74,7 @@
     #  opencode # 4 gb trash??
     #    obs-studio
     anirust
-    libreoffice-qt6-fresh # 1.5 gb
+    libreoffice-qt-stable # 1.5 gb
     git
     unstable.unityhub
     unstable.blender
@@ -96,6 +91,7 @@
     unstable.ayugram-desktop
     unstable.prismlauncher
     flclashx
+    learnharness
     genoffice
     kdePackages.ark
     unrar
