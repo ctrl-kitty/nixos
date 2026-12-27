@@ -20,6 +20,7 @@
     ./security/web-pentest.nix
     ./security/sops.nix
     ./xray.nix
+    ./private-link.nix
     ./gaming/steam.nix
     ./gaming/genshin.nix
     ./hermes.nix
