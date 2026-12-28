@@ -120,5 +120,6 @@
 	clash-verge-rev
 	wl-clipboard
 	keepassxc
+	bubblewrap
   ];
 }
