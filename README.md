@@ -35,6 +35,25 @@ nix flake show
 sudo nixos-rebuild build --flake .#<host>
 ```
 
+## Git on both hosts
+
+Edit `secrets/git.yaml` with `nix shell nixpkgs#sops -c sops edit secrets/git.yaml`.
+The `gitconfig` entry contains the default identity, proxy settings and conditional
+includes. Keep the work includes pointing to `/run/secrets/gitconfig-work`.
+The `gitconfig-work` entry holds the work identity and SSH signing settings.
+Each device needs its own signing key available at the configured path.
+Git aliases and Delta settings live in `modules/classic/git.nix`.
+
+Commit the encrypted file, pull on the other device and rebuild each host.
+Home Manager links `~/.gitconfig` to the read-only SOPS secret, so use SOPS
+for shared edits instead of `git config --global`. Repository-local overrides
+still take precedence.
+
+On the first switch Home Manager backs up an existing `~/.gitconfig` as
+`~/.gitconfig.hmbackup`. That backup and any previously included files remain
+plaintext. Check `git config --get user.email` in personal and work repositories
+before removing unneeded copies.
+
 ## Xray on both hosts
 
 The system service starts at boot. Use HTTP or SOCKS5h on `127.0.0.1:2080`.

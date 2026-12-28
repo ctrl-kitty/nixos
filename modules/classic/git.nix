@@ -1,5 +1,20 @@
-{ pkgs, ... }:
 {
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
+  # The global config conditionally includes /run/secrets/gitconfig-work.
+  sops.secrets = lib.genAttrs [ "gitconfig" "gitconfig-work" ] (_: {
+    sopsFile = ../../secrets/git.yaml;
+    owner = "ktvsky";
+    mode = "0400";
+  });
+
+  home-manager.users.ktvsky.home.file.".gitconfig".source =
+    config.home-manager.users.ktvsky.lib.file.mkOutOfStoreSymlink config.sops.secrets.gitconfig.path;
+
   environment.systemPackages = with pkgs; [
     delta
   ];
@@ -14,10 +29,6 @@
         side-by-side = false;
       };
       push.autoSetupRemote = true;
-      user = {
-        name = "ctrl-kitty";
-        email = "104305684+ctrl-kitty@users.noreply.github.com";
-      };
       alias = {
         st = "status -sb";
         s = "status --short --branch";
