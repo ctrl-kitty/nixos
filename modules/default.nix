@@ -71,6 +71,7 @@
     tun2proxy
     psmisc
     android-tools
+    scrcpy
     unstable.wechat-uos
     #  opencode # 4 gb trash??
     #    obs-studio
