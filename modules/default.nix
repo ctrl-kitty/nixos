@@ -121,5 +121,6 @@
 	wl-clipboard
 	keepassxc
 	bubblewrap
+	qemu_kvm
   ];
 }
