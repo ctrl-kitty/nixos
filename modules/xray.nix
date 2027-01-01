@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # Russian bypass lists imported from the Remnawave server.
   xrayGeodata = pkgs.runCommand "xray-geodata" { } ''
@@ -9,11 +14,27 @@ let
   # Each secret holds a JSON fragment. Keep the quotes inside the encrypted
   # value and let sops-nix insert the fragments only at activation.
   secrets = [
-    "xray-outbound"
+    "xray-vless-users"
+    "xray-xhttp-address"
+    "xray-xhttp-stream"
+    "xray-grpc-address"
+    "xray-grpc-stream"
     "xray-domains"
     "xray-networks"
   ];
   placeholders = map (name: config.sops.placeholder.${name}) secrets;
+  vless = transport: port: {
+    tag = transport;
+    protocol = "vless";
+    settings.vnext = [
+      {
+        inherit port;
+        address = config.sops.placeholder."xray-${transport}-address";
+        users = config.sops.placeholder.xray-vless-users;
+      }
+    ];
+    streamSettings = config.sops.placeholder."xray-${transport}-stream";
+  };
   socks = {
     protocol = "socks";
     settings = {
@@ -76,8 +97,21 @@ let
         inherit sniffing;
       }
     ];
+    observatory = {
+      subjectSelector = [ "xhttp" ];
+      probeURL = "https://www.youtube.com/generate_204";
+      probeInterval = "15s";
+    };
     outbounds = [
-      config.sops.placeholder.xray-outbound
+      # Only unmatched traffic reaches the default outbound. A catch-all rule
+      # would skip the second (GeoIP) pass of IPIfNonMatch.
+      {
+        tag = "proxy";
+        protocol = "loopback";
+        settings.inboundTag = "vpn-default";
+      }
+      (vless "xhttp" 443)
+      (vless "grpc" 8443)
       {
         tag = "corp";
         protocol = "socks";
@@ -102,7 +136,20 @@ let
     ];
     routing = {
       domainStrategy = "IPIfNonMatch";
+      balancers = [
+        {
+          tag = "vpn";
+          selector = [ "xhttp" ];
+          fallbackTag = "grpc";
+          strategy.type = "roundRobin";
+        }
+      ];
       rules = [
+        {
+          type = "field";
+          inboundTag = [ "vpn-default" ];
+          balancerTag = "vpn";
+        }
         {
           type = "field";
           domain = config.sops.placeholder.xray-domains;
