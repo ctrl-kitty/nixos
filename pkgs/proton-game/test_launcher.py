@@ -55,12 +55,13 @@ class LauncherTests(unittest.TestCase):
         return output.getvalue()
 
     def launch(self, *args):
-        with patch.object(launcher.shutil, "which", return_value="/bin/steam-run"), \
-             patch.object(launcher.os, "execvpe", side_effect=SystemExit(37)) as execute:
+        with patch.object(launcher.shutil, "which", return_value="/bin/gamescope"), \
+             patch.object(launcher, "run_game", side_effect=SystemExit(37)) as execute:
             with self.assertRaises(SystemExit) as result:
                 self.invoke(*args)
         self.assertEqual(result.exception.code, 37)
-        return Path(execute.call_args.args[2]["STEAM_COMPAT_DATA_PATH"])
+        command = execute.call_args.args[0]
+        return Path(command[command.index("STEAM_COMPAT_DATA_PATH") + 1])
 
     def test_filter_helpers_without_hiding_game_launchers(self):
         games = ["Crash Bandicoot.exe", "Launcher.EXE", "start_protected_game.exe", "Retail/Game.exe"]
@@ -116,23 +117,60 @@ class LauncherTests(unittest.TestCase):
     def test_launch_passes_exact_arguments_and_uses_executable_directory(self):
         game = self.put(self.root / "Retail/Game 'quoted'.exe")
         args = ["-windowed", "a b", "$(touch should-not-exist)"]
-        # Stop at exec; inspect the actual process arguments, environment and cwd.
-        with patch.object(launcher.shutil, "which", return_value="/bin/steam-run"), \
-             patch.object(launcher.os, "execvpe", side_effect=SystemExit(37)) as execute:
+        with patch.object(launcher.shutil, "which", return_value="/bin/gamescope"), \
+             patch.object(launcher, "run_game", side_effect=SystemExit(37)) as execute:
             with self.assertRaises(SystemExit) as result:
                 self.invoke("--exe", str(game), "--", *args)
         self.assertEqual(result.exception.code, 37)
-        command = execute.call_args.args[1]
-        env = execute.call_args.args[2]
-        self.assertEqual(command, ["steam-run", str(self.runtime / "_v2-entry-point"),
-                                  "--verb=waitforexitandrun", "--", str(self.proton),
-                                  "waitforexitandrun", str(game), *args])
-        self.assertEqual(Path.cwd(), game.parent)
-        prefix = Path(env["STEAM_COMPAT_DATA_PATH"])
+        command = execute.call_args.args[0]
+        self.assertEqual(command[command.index("prun-runtime") + 1:], [
+            str(self.runtime / "_v2-entry-point"), "--verb=waitforexitandrun", "--",
+            str(self.proton), "waitforexitandrun", str(game), *args])
+        self.assertEqual(Path(command[command.index("--chdir") + 1]), game.parent)
+        prefix = Path(command[command.index("STEAM_COMPAT_DATA_PATH") + 1])
         self.assertEqual(prefix.parent, self.base / "data/proton-game/prefixes")
         self.assertTrue(prefix.is_dir())
         self.assertEqual(launcher.prefix_history(self.env)[0]["prefix"], str(prefix))
         self.assertFalse((game.parent / "should-not-exist").exists())
+
+    def test_isolation_and_save_mounts(self):
+        self.put(self.root / "Game.exe")
+        self.env.update(SSH_AUTH_SOCK="/private/agent", DBUS_SESSION_BUS_ADDRESS="unix:path=/private/bus",
+                        WAYLAND_DISPLAY="wayland-7", HTTP_PROXY="private-proxy", API_KEY="private-key")
+        for prefix in (self.base / "old saves", self.root / ".proton"):
+            self.put(prefix / "pfx/drive_c/save.dat", "keep")
+            with patch.object(launcher.shutil, "which", return_value="/bin/gamescope"), \
+                 patch.object(launcher, "run_game", return_value=0) as execute:
+                self.invoke("--exe", "Game.exe", "--prefix", str(prefix))
+            command = execute.call_args.args[0]
+            self.assertEqual(command[0], "gamescope")
+            for flag in ("--unshare-all", "--new-session", "--die-with-parent"):
+                self.assertIn(flag, command)
+            self.assertNotIn("--share-net", command)
+            self.assertFalse(any("private" in value or "wayland-7" in value for value in command))
+            writable = [command[i + 1:i + 3] for i, arg in enumerate(command) if arg == "--bind"]
+            expected = [[str(self.root)] * 2]
+            if not prefix.is_relative_to(self.root):
+                expected.append([str(prefix)] * 2)
+            self.assertEqual(writable, expected)
+            self.assertEqual((prefix / "pfx/drive_c/save.dat").read_text(), "keep")
+
+    def test_reject_broad_mount_and_legacy_symlink(self):
+        self.put(self.root / "Game.exe")
+        self.env["HOME"] = str(self.base / "home")
+        with self.assertRaisesRegex(launcher.LaunchError, "broad directory"):
+            self.invoke("--exe", "Game.exe", "--prefix", self.env["HOME"])
+        (self.root / ".proton").symlink_to(self.steam)
+        with self.assertRaisesRegex(launcher.LaunchError, "symlink"):
+            self.invoke("--exe", "Game.exe")
+        self.assertNotIn(str(self.steam), self.invoke("--list-prefixes"))
+        self.assertFalse((self.base / "data").exists())
+
+    def test_bridge_failure_never_falls_back_to_unconfined_launch(self):
+        with patch.object(launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            with self.assertRaisesRegex(launcher.LaunchError, "interrupted"):
+                launcher.run_game(["gamescope"])
+            run.assert_called_once()
 
     def test_chooser_uses_null_delimiters_and_cancellation_is_clean(self):
         name = "Game\nwith newline.exe"

@@ -165,19 +165,24 @@ def prefix_candidates(root, title, env):
     records = prefix_history(env)
     remembered = max((record for record in records if record["root"] == str(root)),
                      key=lambda record: record["last_used_ns"], default=None)
-    if (root / ".proton").is_dir():
+    if (root / ".proton").is_dir() and not (root / ".proton").is_symlink():
         records.append({"root": str(root), "title": title, "prefix": str(root / ".proton")})
     try:
         siblings = sorted(root.parent.iterdir())
     except OSError:
         siblings = []
     for sibling in siblings:
-        if sibling != root and not sibling.is_symlink() and (sibling / ".proton").is_dir():
+        if (sibling != root and not sibling.is_symlink() and (sibling / ".proton").is_dir()
+                and not (sibling / ".proton").is_symlink()):
             records.append({"root": str(sibling), "title": sibling.name,
                             "prefix": str(sibling / ".proton")})
     candidates = {}
     for record in records:
-        prefix = Path(record["prefix"]).resolve()
+        prefix = Path(record["prefix"])
+        if prefix.resolve() != prefix:
+            if record is remembered:
+                raise LaunchError("The remembered prefix now follows a symlink. Verify it and use --prefix PATH.")
+            continue
         same_game = bool(game_key(title)) and game_key(record["title"]) == game_key(title)
         is_remembered = record is remembered and same_game
         candidate = {"prefix": prefix, "title": record["title"],
@@ -218,6 +223,8 @@ def select_prefix(root, args, env):
         if remembered:
             return remembered
         if (root / ".proton").is_dir():
+            if (root / ".proton").is_symlink():
+                raise LaunchError("Use --prefix with the trusted destination of the .proton symlink.")
             return (root / ".proton").resolve()
     fresh = new_prefix(title, env)
     if not args.choose_prefix and not candidates:
@@ -330,6 +337,52 @@ def runtime_installation(proton, libraries, override):
     raise LaunchError(f"Required Steam Linux Runtime ({appid}) is missing. Install it in Steam or set STEAM_RUNTIME_PATH.")
 
 
+def sandbox(root, exe, prefix, proton, runtime, steam, env):
+    home = Path.home().resolve()
+    data = helper_directory(env).resolve()
+    proton = proton.parent.resolve()
+    runtime = runtime.resolve()
+    # Never turn automatic discovery or an over-broad working directory into
+    # a shared home, install library, or collection of other games' saves.
+    protected = (home, data, data / "prefixes", data / "history", steam,
+                 home / "games", home / "Downloads", home / "Documents", home / ".config",
+                 home / ".local", home / ".cache", Path("/tmp"), Path("/mnt"))
+    for path in (root, prefix, proton, runtime):
+        if any(parent.is_relative_to(path) for parent in protected):
+            raise LaunchError(f"Refusing to share a broad directory: {path}")
+    if root.is_relative_to(prefix) or any(
+        tool.is_relative_to(path) or path.is_relative_to(tool)
+        for path in (root, prefix) for tool in (proton, runtime)
+    ):
+        raise LaunchError("Use separate game, prefix and runtime directories.")
+
+    cmd = ["--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+           "--proc", "/proc", "--dev", "/dev",
+           "--dir", str(home), "--perms", "0700", "--dir", f"/run/user/{os.getuid()}",
+           "--dir", str(steam)]
+    for path in ("/nix/store", "/etc/passwd", "/etc/group", "/etc/fonts",
+                 "/etc/machine-id", "/etc/os-release", "/etc/zoneinfo", "/etc/localtime",
+                 "/run/opengl-driver", "/run/opengl-driver-32",
+                 "/sys/devices", "/sys/dev", "/sys/bus/pci", "/sys/class/drm"):
+        cmd += ["--ro-bind-try", path, path]
+    for arch in ("32", "64"):
+        cmd += ["--ro-bind-try", str(steam / f"linux{arch}/steamclient.so"),
+                str(home / f".steam/sdk{arch}/steamclient.so")]
+    for name in ("steamclient.dll", "steamclient64.dll", "GameOverlayRenderer64.dll", "SteamService.exe", "Steam.dll"):
+        path = str(steam / "legacycompat" / name)
+        cmd += ["--ro-bind-try", path, path]
+    for node in sorted(Path("/dev/dri").glob("renderD[0-9]*")):
+        cmd += ["--dev-bind", str(node), str(node)]
+    # Proton updates dist.lock and Steam Runtime opens .ref for writing.
+    # Keep both changes and the runtime's hard-linked scratch tree private.
+    cmd += ["--overlay-src", str(proton), "--tmp-overlay", str(proton),
+            "--overlay-src", str(runtime), "--tmp-overlay", str(runtime),
+            "--bind", str(root), str(root)]
+    if not prefix.is_relative_to(root):
+        cmd += ["--bind", str(prefix), str(prefix)]
+    return cmd + ["--chdir", str(exe.parent)]
+
+
 def launch_plan(root, exe, args, env, prefix):
     steam, libraries = steam_installation(env)
     proton = proton_installation(libraries, args.proton or env.get("PROTON_PATH"))
@@ -337,8 +390,13 @@ def launch_plan(root, exe, args, env, prefix):
     appid = args.appid or env.get("SteamAppId") or "0"
     if not appid.isdecimal():
         raise LaunchError("Steam app ID must be a non-negative integer.")
-    env = env.copy()
+    mounts = sandbox(root, exe, prefix, proton, runtime, steam, env)
+    env = {k: v for k, v in env.items() if k in {"LANG", "USER", "LOGNAME", "TZ", "WINEDEBUG"}
+           or k.startswith(("LC_", "PROTON_", "DXVK_", "VKD3D_"))}
     env.update({
+        "HOME": str(Path.home()),
+        "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}",
+        "PRESSURE_VESSEL_VARIABLE_DIR": str(runtime / "prun-tmp"),
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam),
         "STEAM_COMPAT_DATA_PATH": str(prefix),
         "STEAM_COMPAT_INSTALL_PATH": str(root),
@@ -350,7 +408,12 @@ def launch_plan(root, exe, args, env, prefix):
     env.setdefault("PROTON_LOG_DIR", str(root))
     if args.log:
         env["PROTON_LOG"] = "1"
-    command = ["steam-run", str(runtime / "_v2-entry-point"), "--verb=waitforexitandrun",
+    command = ["gamescope", "-W", "1920", "-H", "1080", "--",
+               os.environ.get("PRUN_BRIDGE", "prun-bridge"), *mounts]
+    for key, value in env.items():
+        command += ["--setenv", key, value]
+    command += ["--", os.environ.get("PRUN_RUNTIME", "prun-runtime"),
+               str(runtime / "_v2-entry-point"), "--verb=waitforexitandrun",
                "--", str(proton), "waitforexitandrun", str(exe), *args.game_args]
     return command, env, prefix
 
@@ -358,12 +421,13 @@ def launch_plan(root, exe, args, env, prefix):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="proton-game",
-        description="Choose a Windows game in the current directory (including subfolders) and run it with Proton.",
+        description="Run a Windows game offline in an isolated Proton environment. "
+                    "The game can modify the entire current directory and selected prefix.",
         epilog="New prefixes use $XDG_DATA_HOME/proton-game/prefixes (default: ~/.local/share). "
                "Suggests existing prefixes for updated games and remembers your choice. "
                "Steam and Proton must already be installed. "
                "Environment: STEAM_DIR, PROTON_PATH, STEAM_RUNTIME_PATH, STEAM_COMPAT_DATA_PATH. "
-               "Pass game arguments after --. Existing Proton environment options are preserved.",
+               "Pass game arguments after --. Requires Gamescope and Bubblewrap.",
     )
     parser.add_argument("--all", action="store_true", help="include installers, crash handlers and other helpers")
     parser.add_argument("--list", action="store_true", help="list candidates without opening the chooser")
@@ -414,11 +478,22 @@ def main(argv=None):
         print("Command: " + shlex.join(command))
         return 0
     if not shutil.which(command[0]):
-        raise LaunchError("steam-run is missing from PATH.")
+        raise LaunchError("Gamescope is missing from PATH.")
     prefix.mkdir(parents=True, exist_ok=True)
     remember_prefix(root, args.game_name or root.name, prefix, os.environ)
-    os.chdir(exe.parent)
-    os.execvpe(command[0], command, env)
+    return run_game(command)
+
+
+def run_game(command):
+    # Gamescope exits successfully even when its child failed. Only the trusted
+    # bridge can write the actual status in this private host directory.
+    with tempfile.TemporaryDirectory(prefix="prun-", dir="/tmp") as work:
+        result = subprocess.run(command, cwd="/", stdin=subprocess.DEVNULL,
+                                env=dict(os.environ, PRUN_WORK=work, PRUN_HOST_DISPLAY=os.getenv("DISPLAY", "")))
+        status = Path(work) / "status"
+        if not status.is_file():
+            raise LaunchError(f"Isolated launch interrupted (Gamescope exit {result.returncode}).")
+        return int(status.read_text())
 
 
 if __name__ == "__main__":

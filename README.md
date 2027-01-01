@@ -212,6 +212,29 @@ cd /path/to/game
 prun
 ```
 
+Start in the individual game's folder. **The game can read, change or delete
+everything in that folder and its selected prefix**, including its own saves.
+Keep backups outside both. The launcher reuses existing paths and history.
+It does not move saves or reset prefixes. Only share a prefix across versions
+of a game you trust equally. A symlinked legacy `.proton` directory requires
+an explicit `--prefix` pointing to the verified destination.
+
+The launcher runs offline under Bubblewrap with private network, IPC and PID
+namespaces and a temporary home. It mounts the game and prefix at their
+original paths, so portable saves and Windows profile saves persist. Wine's
+`Z:` sees the sandbox filesystem. The Nix store, selected system files, GPU
+information and required Steam client libraries are readable. Proton and
+Steam Linux Runtime installations use disposable copy-on-write mounts.
+Other home files, Steam account data and host session sockets stay outside
+the sandbox. Saves stored elsewhere via external symlinks are unavailable.
+
+Gamescope provides a separate 1920×1080 X display. The game has access to
+GPU render nodes and sends stereo audio to the desktop through a private
+PulseAudio server and a raw audio pipe. Host Wayland, direct controller
+devices, microphone input, Steam online services and cloud sync are
+unavailable. Games requiring these features may fail. A sandbox setup
+failure stops the launch.
+
 An `fzf` chooser lists `.exe` files in this directory and its subfolders. Press
 Enter to launch, or Esc to cancel. Unity/Unreal crash handlers, uninstallers,
 DirectX/Visual C++/.NET installers, and redistributable folders are hidden by
@@ -267,10 +290,11 @@ cancellation create neither a prefix nor history.
 
 The selected executable runs with its own parent directory as the working
 directory. `--appid` sets a Steam app ID for title-specific Proton fixes;
-otherwise `SteamAppId` or `0` is used. Proton options from the environment,
-including Wayland/HDR/NTSYNC
-settings, pass through unchanged. `--log` enables `steam-<appid>.log` in the game
-root (or `PROTON_LOG_DIR` when set).
+otherwise `SteamAppId` or `0` is used. The launcher passes through `PROTON_*`,
+`DXVK_*`, `VKD3D_*`, `WINEDEBUG` and basic user and locale settings.
+Options that require unavailable host resources may fail. `--log` enables
+`steam-<appid>.log` in the game root. A custom `PROTON_LOG_DIR` must be
+inside a writable shared directory for the log to persist.
 
 To use the package before rebuilding, run it from a game directory:
 
